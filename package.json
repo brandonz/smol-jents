@@ -1,0 +1,14 @@
+{
+  "name": "smol-jents",
+  "version": "0.1.0",
+  "description": "SmolJS: a small ESM library for building and running LLM agents, inspired by smolagents.",
+  "private": true,
+  "exports": "./src/index.mjs",
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\"",
+    "demo": "node demo/demo.mjs"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
