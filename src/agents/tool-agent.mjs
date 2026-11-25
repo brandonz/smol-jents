@@ -21,7 +21,9 @@ export class ToolAgent extends BaseAgent {
 
   async step(messages) {
     const reply = await this.callModel(messages, { tools: [...this.tools.values()] });
-    if (!reply.toolCalls?.length) return { done: true, output: reply.content };
+    if (!reply.toolCalls?.length) {
+      return { done: true, output: reply.content };
+    }
 
     for (const call of reply.toolCalls) {
       messages.push({ role: 'tool', toolName: call.name, content: await this.#runToolCall(call) });

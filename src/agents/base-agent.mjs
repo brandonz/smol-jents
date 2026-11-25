@@ -85,12 +85,16 @@ export class BaseAgent {
     /** @type {Message[]} */
     const messages = [];
     const system = this.systemPrompt();
-    if (system) messages.push({ role: 'system', content: system });
+    if (system) {
+      messages.push({ role: 'system', content: system });
+    }
     messages.push({ role: 'user', content: task });
 
     for (let i = 0; i < this.maxSteps; i++) {
       const result = await this.step(messages);
-      if (result.done) return { output: result.output, messages };
+      if (result.done) {
+        return { output: result.output, messages };
+      }
     }
     throw new MaxStepsError(this.maxSteps, messages);
   }

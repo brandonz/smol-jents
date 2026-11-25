@@ -131,6 +131,7 @@ LLM agents, inspired by Python's smolagents. Work arrives in small iterations.
 - **Lint / format / typecheck:** none configured. Types are JSDoc comments. Match the
   existing style: two-space indent, single quotes, semicolons, lines up to 100 characters
   (except prompt text).
+- **Style rules:** read `RULES.md` before writing code, and follow it.
 - **Layout:** `src/agents/` agents, `src/code/` code execution for CodeAgent,
   `src/models/` model clients, `src/tools.mjs` tool lookup, `src/index.mjs` public API,
   `test/` tests and helpers, `demo/` demo script, `docs/` documentation.

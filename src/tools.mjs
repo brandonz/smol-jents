@@ -21,7 +21,9 @@ export function indexTools(tools) {
         `Tool "${name}" needs a name, description, parameters, and an execute() function.`,
       );
     }
-    if (byName.has(name)) throw new TypeError(`Duplicate tool name "${name}".`);
+    if (byName.has(name)) {
+      throw new TypeError(`Duplicate tool name "${name}".`);
+    }
     byName.set(name, tool);
   }
   return byName;

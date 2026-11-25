@@ -43,10 +43,14 @@ export function executeCode(code, tools, timeoutMs) {
       fail(`Error: code process exited early (${signal ?? exitCode})`),
     );
     child.on('message', async (message) => {
-      if (message?.type === 'done') finish(message.result);
+      if (message?.type === 'done') {
+        finish(message.result);
+      }
       if (message?.type === 'tool') {
         const result = await runTool(tools, message);
-        if (child.connected) child.send({ type: 'toolResult', ...result });
+        if (child.connected) {
+          child.send({ type: 'toolResult', ...result });
+        }
       }
     });
 

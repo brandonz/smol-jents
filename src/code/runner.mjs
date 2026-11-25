@@ -36,9 +36,14 @@ function callTool(name, args) {
 function settleToolCall({ id, error, json }) {
   const { resolve, reject } = pendingCalls.get(id);
   pendingCalls.delete(id);
-  if (pendingCalls.size === 0) process.channel.unref();
-  if (error !== undefined) reject(new Error(error));
-  else resolve(json === undefined ? undefined : JSON.parse(json));
+  if (pendingCalls.size === 0) {
+    process.channel.unref();
+  }
+  if (error !== undefined) {
+    reject(new Error(error));
+  } else {
+    resolve(json === undefined ? undefined : JSON.parse(json));
+  }
 }
 
 async function runCode({ code, toolNames }) {
@@ -56,7 +61,9 @@ async function runCode({ code, toolNames }) {
 }
 
 process.on('message', (message) => {
-  if (message.type === 'toolResult') return settleToolCall(message);
+  if (message.type === 'toolResult') {
+    return settleToolCall(message);
+  }
   // From here on, only pending tool calls keep the process alive.
   process.channel.unref();
   runCode(message);

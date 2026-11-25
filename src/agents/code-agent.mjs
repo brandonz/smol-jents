@@ -54,7 +54,9 @@ export class CodeAgent extends BaseAgent {
     }
 
     const { logs, error, answer } = await executeCode(code, this.tools, this.timeoutMs);
-    if (answer) return { done: true, output: answer.value };
+    if (answer) {
+      return { done: true, output: answer.value };
+    }
 
     const output = [truncate(logs.join('\n')), error].filter(Boolean).join('\n');
     messages.push(observation(output || 'The code printed nothing.'));
@@ -91,7 +93,9 @@ function describeTool({ name, description, parameters }) {
 }
 
 function truncate(text) {
-  if (text.length <= MAX_OUTPUT_LENGTH) return text;
+  if (text.length <= MAX_OUTPUT_LENGTH) {
+    return text;
+  }
   return `${text.slice(0, MAX_OUTPUT_LENGTH)}\n... (output truncated)`;
 }
 

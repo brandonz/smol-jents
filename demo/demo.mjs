@@ -1,6 +1,4 @@
 // Runs each kind of agent against a local Ollama model.
-//
-//   node demo/demo.mjs [model]
 import { ChatAgent, CodeAgent, OllamaModel, ToolAgent } from '../src/index.mjs';
 
 const model = new OllamaModel({
@@ -19,7 +17,9 @@ const getTemperature = {
   },
   execute({ city }) {
     const temperature = temperatures[city.toLowerCase()];
-    if (temperature === undefined) throw new Error(`No temperature known for ${city}.`);
+    if (temperature === undefined) {
+      throw new Error(`No temperature known for ${city}.`);
+    }
     return temperature;
   },
 };
@@ -28,8 +28,12 @@ async function show(title, agent, task) {
   console.log(`\n=== ${title} ===`);
   const { output, messages } = await agent.run(task);
   for (const { role, content, toolCalls } of messages) {
-    if (role === 'system') continue;
-    if (content) console.log(`\n[${role}]\n${content}`);
+    if (role === 'system') {
+      continue;
+    }
+    if (content) {
+      console.log(`\n[${role}]\n${content}`);
+    }
     for (const call of toolCalls ?? []) {
       console.log(`\n[${role} calls ${call.name}]\n${JSON.stringify(call.arguments)}`);
     }
