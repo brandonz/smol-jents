@@ -1,3 +1,5 @@
+import { format } from 'node:util';
+
 /**
  * @typedef {object} Tool
  * @property {string} name Unique name the model uses to call the tool.
@@ -30,7 +32,7 @@ export function indexTools(tools) {
 }
 
 /**
- * Run a tool the model asked for. Rejects if the tool is unknown or throws.
+ * Run a tool the model asked for. Rejects with an Error if the tool is unknown or throws.
  *
  * @param {Map<string, Tool>} tools
  * @param {string} name
@@ -41,5 +43,10 @@ export async function callTool(tools, name, args) {
   if (!tool) {
     throw new Error(`Unknown tool "${name}". Available tools: ${[...tools.keys()].join(', ')}.`);
   }
-  return tool.execute(args);
+  try {
+    return await tool.execute(args);
+  } catch (error) {
+    // Tools can throw anything, but callers report a message.
+    throw error instanceof Error ? error : new Error(format(error));
+  }
 }

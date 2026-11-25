@@ -36,6 +36,17 @@ test('reports tool errors to the model', async () => {
   assert.equal(message.content, 'Error: boom');
 });
 
+test('reports anything a tool throws', async () => {
+  for (const [thrown, content] of [
+    ['just a string', 'Error: just a string'],
+    [Object.create(null), 'Error: [Object: null prototype] {}'],
+  ]) {
+    const tool = { ...addTool, execute: () => Promise.reject(thrown) };
+    const message = await toolMessageFor({ name: 'add', arguments: {} }, [tool]);
+    assert.equal(message.content, content);
+  }
+});
+
 test('reports unknown tools to the model', async () => {
   const message = await toolMessageFor({ name: 'nope', arguments: {} }, [addTool]);
   assert.match(message.content, /Unknown tool "nope". Available tools: add/);

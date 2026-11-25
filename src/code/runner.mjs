@@ -1,27 +1,50 @@
 // Child-process side of executeCode(). Receives one 'run' message and replies with one
 // 'done' message. In between, it exchanges 'tool' and 'toolResult' messages for calls.
-import { format } from 'node:util';
+import { format, inspect, types } from 'node:util';
 import vm from 'node:vm';
 
+// Stops a runaway print loop before it uses up the memory and loses its output.
+const MAX_LOG_LENGTH = 100_000;
+
+// JSON silently drops or changes other kinds of values, such as a Set, or the promise of
+// a call that was not awaited.
+const JSON_TYPES = ['Array', 'Boolean', 'Null', 'Number', 'Object', 'String'];
+
 const logs = [];
+let logLength = 0;
 const pendingCalls = new Map();
 let nextCallId = 0;
 let answer;
 
 function log(...values) {
-  logs.push(format(...values));
+  const text = format(...values);
+  logLength += text.length + 1;
+  if (logLength > MAX_LOG_LENGTH) {
+    throw new Error(`The code printed more than ${MAX_LOG_LENGTH} characters.`);
+  }
+  logs.push(text);
 }
 
-async function finalAnswer(value) {
-  // Generated code often passes a tool call that it did not await.
-  const resolved = await value;
-  // JSON drops undefined and functions, and turns NaN and Infinity into null. These
-  // are mistakes that the code should be told about, such as a forgotten await.
-  const lost = typeof resolved === 'number' && !Number.isFinite(resolved);
-  if (lost || JSON.stringify(resolved) === undefined) {
-    throw new TypeError(`finalAnswer() needs a value that JSON can represent, not ${resolved}.`);
+function assertJson(key, value) {
+  const type = Object.prototype.toString.call(value).slice('[object '.length, -1);
+  const isLostNumber = typeof value === 'number' && !Number.isFinite(value);
+  if (!JSON_TYPES.includes(type) || isLostNumber) {
+    const where = key === '' ? '' : ` at "${key}"`;
+    throw new TypeError(
+      `finalAnswer() needs a value that JSON can represent, not ${inspect(value)}${where}.`,
+    );
   }
-  answer ??= { value: resolved };
+  return value;
+}
+
+function finalAnswer(value) {
+  // Generated code often passes a tool call that it did not await.
+  if (types.isPromise(value)) {
+    return value.then(finalAnswer);
+  }
+  // Copied now, so that the code cannot change the answer after giving it.
+  const copy = JSON.parse(JSON.stringify(value, assertJson));
+  answer ??= { value: copy };
 }
 
 function callTool(name, args) {
@@ -51,8 +74,8 @@ async function runCode({ code, toolNames }) {
   for (const name of toolNames) context[name] = (args = {}) => callTool(name, args);
 
   // The async wrapper gives the code top-level await. Declaring the names as constants
-  // makes it an error for code to replace them. Models do that, and then answer from
-  // made-up data instead of the real tool.
+  // makes it an error for top-level code to replace them. Models do that, and then answer
+  // from made-up data instead of the real tool.
   const names = Object.keys(context).join(', ');
   await vm.runInNewContext(
     `(async () => {\nconst { ${names} } = globalThis;\n${code}\n})()`,
@@ -68,6 +91,9 @@ process.on('message', (message) => {
   process.channel.unref();
   runCode(message);
 });
+
+// The host is gone, so there is nobody left to send a result to.
+process.on('disconnect', () => process.exit(1));
 
 // The code threw, or left a rejection unhandled. Any answer it gave is not trusted.
 process.on('uncaughtException', (error) => {

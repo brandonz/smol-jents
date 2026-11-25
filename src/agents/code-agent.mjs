@@ -1,15 +1,17 @@
+import { Script } from 'node:vm';
 import { executeCode } from '../code/execute-code.mjs';
 import { indexTools } from '../tools.mjs';
 import { BaseAgent } from './base-agent.mjs';
 
-const CODE_BLOCK = /```(?:js|javascript)?[^\S\n]*\n([\s\S]*?)```/;
+const CODE_BLOCK = /```([^\n`]*)\n([\s\S]*?)```/g;
+const JS_LABEL = /^(js|javascript)$/i;
 
-// Tools become functions in the generated code, next to these built-ins.
+// Tools become functions in the generated code, next to these names.
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
-const RESERVED_NAMES = ['console', 'finalAnswer'];
+const RESERVED_NAMES = ['console', 'finalAnswer', 'globalThis'];
 
-// Keeps a runaway print loop from flooding the model's context.
-const MAX_OUTPUT_LENGTH = 10_000;
+// Long output would push the task out of a small model's context.
+const MAX_OUTPUT_LENGTH = 2_000;
 
 /**
  * @typedef {import('./base-agent.mjs').AgentOptions} AgentOptions
@@ -33,7 +35,7 @@ export class CodeAgent extends BaseAgent {
     this.tools = indexTools(tools);
     this.timeoutMs = timeoutMs;
     for (const name of this.tools.keys()) {
-      if (!IDENTIFIER.test(name) || RESERVED_NAMES.includes(name)) {
+      if (!isFunctionName(name)) {
         throw new TypeError(`Tool name "${name}" cannot be used as a function name in code.`);
       }
     }
@@ -47,7 +49,7 @@ export class CodeAgent extends BaseAgent {
 
   async step(messages) {
     const reply = await this.callModel(messages);
-    const code = reply.content.match(CODE_BLOCK)?.[1];
+    const code = findCode(reply.content);
     if (code === undefined) {
       messages.push(observation('No ```js code block found in your reply.'));
       return { done: false };
@@ -58,7 +60,7 @@ export class CodeAgent extends BaseAgent {
       return { done: true, output: answer.value };
     }
 
-    const output = [truncate(logs.join('\n')), error].filter(Boolean).join('\n');
+    const output = [logs.join('\n'), error].filter(Boolean).map(truncate).join('\n');
     messages.push(observation(output || 'The code printed nothing.'));
     return { done: false };
   }
@@ -87,6 +89,25 @@ Rules:
 
 const TOOL_INSTRUCTIONS = `Your code can call the functions below. They are already defined and return real data, so call them directly. Never write your own version of them and never make up their results. Always await them.`;
 
+function isFunctionName(name) {
+  if (!IDENTIFIER.test(name) || RESERVED_NAMES.includes(name)) {
+    return false;
+  }
+  try {
+    new Script(`async () => { const { ${name} } = {}; }`);
+    return true;
+  } catch {
+    return false; // A JavaScript keyword.
+  }
+}
+
+function findCode(text) {
+  const blocks = [...text.matchAll(CODE_BLOCK)].map(([, label, code]) => [label.trim(), code]);
+  const block =
+    blocks.find(([label]) => JS_LABEL.test(label)) ?? blocks.find(([label]) => label === '');
+  return block?.[1];
+}
+
 function describeTool({ name, description, parameters }) {
   const args = Object.keys(parameters.properties ?? {}).join(', ');
   return `await ${name}({ ${args} })\n${description}\nArguments: ${JSON.stringify(parameters)}`;
@@ -96,7 +117,7 @@ function truncate(text) {
   if (text.length <= MAX_OUTPUT_LENGTH) {
     return text;
   }
-  return `${text.slice(0, MAX_OUTPUT_LENGTH)}\n... (output truncated)`;
+  return `${text.slice(0, MAX_OUTPUT_LENGTH)}\n... (truncated)`;
 }
 
 // Without this, small models print the answer and then take the observation for the

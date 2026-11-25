@@ -50,21 +50,49 @@ test('says so when the code prints nothing', async () => {
   assert.match((await observationFor(js('1 + 1;'))).content, /printed nothing/);
 });
 
-test('truncates long output', async () => {
-  const { content } = await observationFor(js('console.log("x".repeat(50_000))'));
-  assert.ok(content.length < 11_000);
-  assert.match(content, /output truncated/);
+test('truncates long output and long errors', async () => {
+  for (const code of ['console.log("x".repeat(50_000))', 'throw new Error("x".repeat(50_000))']) {
+    const { content } = await observationFor(js(code));
+    assert.ok(content.length < 5_000);
+    assert.match(content, /truncated/);
+  }
 });
 
-test('accepts unlabeled and javascript-labeled code blocks', async () => {
-  for (const label of ['', 'javascript']) {
+test('keeps the error when the output before it is long', async () => {
+  const { content } = await observationFor(js('console.log("x".repeat(50_000)); missing();'));
+  assert.match(content, /ReferenceError: missing is not defined/);
+});
+
+test('stops code after timeoutMs', async () => {
+  const model = fakeModel(js('while (true) {}'), js('finalAnswer(0)'));
+  await new CodeAgent({ model, timeoutMs: 300 }).run('go');
+  assert.match(model.calls[1].messages.at(-1).content, /timed out after 300ms/);
+});
+
+test('accepts unlabeled and JavaScript code blocks', async () => {
+  for (const label of ['', 'js', 'JS', 'javascript', 'JavaScript']) {
     const model = fakeModel(`\`\`\`${label}\nfinalAnswer("ok")\n\`\`\``);
     assert.equal((await new CodeAgent({ model }).run('go')).output, 'ok');
   }
 });
 
+test('runs the JavaScript block when there are other blocks before it', async () => {
+  for (const label of ['json', 'bash', '']) {
+    const model = fakeModel(`\`\`\`${label}\n{"a": 1}\n\`\`\`\nSo:\n${js('finalAnswer("ok")')}`);
+    assert.equal((await new CodeAgent({ model, maxSteps: 1 }).run('go')).output, 'ok');
+  }
+});
+
 test('rejects tool names that cannot be functions in code', () => {
-  for (const name of ['get-weather', 'console', 'finalAnswer']) {
+  for (const name of [
+    'get-weather',
+    'console',
+    'finalAnswer',
+    'globalThis',
+    'delete',
+    'await',
+    'import',
+  ]) {
     assert.throws(
       () => new CodeAgent({ model: fakeModel(), tools: [{ ...addTool, name }] }),
       /cannot be used as a function name/,
