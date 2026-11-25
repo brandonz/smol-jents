@@ -81,8 +81,11 @@ is still open.
   - [isolated-vm][ivm]: a separate V8 isolate. Needs a native build and `--no-node-snapshot`, and is in
     maintenance mode.
   - Containers or a hosted sandbox. Seen in: [smolagents][sm-secure] (Docker, E2B, Modal, Blaxel).
-- **Require Node 26.** Its permission model also denies network access, which closes the biggest gap in
-  the current sandbox. Verified with this library on 24.20 and 26.3.
+- **Require Node 26.** Its permission model also denies network access, which stops escaped code from
+  taking over the host through its inspector. It can still kill the host. Verified with this library on
+  24.20 and 26.3.
+- **End the child with a killed host.** Code in an endless loop outlives a host that is killed by a signal. The
+  `timeout` option of `node:vm` would cover loops before the first `await`.
 - **Persistent variables.** Keep variables between code blocks, so the model need not repeat work.
 - **Allow chosen packages.** Seen in: [smolagents][sm-agents] (`additional_authorized_imports`).
 - **Structured output for code.** Ask for `{ thought, code }` as JSON instead of parsing a code block. May
@@ -130,7 +133,8 @@ is still open.
 
 - **Prompt evaluation script.** A repeatable set of known-answer tasks for several local models. The tests use a
   fake model, so nothing catches a prompt regression today. A throwaway version found most of the
-  issues listed in "Behavior that models depend on" in `docs/architecture.md`.
+  issues listed in "Behavior that models depend on" in `docs/architecture.md`, and the scores in the
+  README come from it.
 - **Linter, formatter, and type checks.** For example ESLint, Prettier, and `tsc --checkJs` on the JSDoc types.
 - **Type declarations.** Generate `.d.ts` files for TypeScript users.
 - **Continuous integration.** Run the tests on Node 24 and 26.

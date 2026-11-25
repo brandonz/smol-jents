@@ -79,16 +79,23 @@ The rule: if the model can fix it, the model sees it. Otherwise, the caller does
 
 Each code block runs in a new child process, started by `executeCode()` with:
 
-- **Node's permission model** (`--permission`), which denies file access, child processes,
-  workers, and native addons. The only file it may read is `runner.mjs`.
+- **Node's permission model** (`--permission`), which denies `node:fs`, child processes,
+  workers, and native addons. The only file it may read is `runner.mjs`. It does not cover
+  `node:sqlite`, so `--no-experimental-sqlite` turns that off.
 - **No environment variables**, so no API keys.
-- **A 256 MB heap limit**, and a timeout that kills the process.
+- **A 256 MB limit on the JavaScript heap.** Typed arrays and buffers are stored outside the heap,
+  so they are not limited.
+- **A timeout** that kills the process. It does not stop a tool that is already running.
 - **A `node:vm` context** that has only JavaScript built-ins, `console`, `finalAnswer`, and the
   tools. There is no ambient `process`, `require`, or `fetch`.
 
 Tools do not run in the child. Each tool is a stub that sends a message to the parent, which
 runs the tool and sends the result back. Arguments, results, and the final answer must be
-representable as JSON.
+representable as JSON, and a result may have at most 10 million characters.
+
+A child ends with its host. It exits when the IPC channel closes, and the host kills it on exit,
+in case it is stuck in a loop. One case is left: if a signal kills the host while code is in an
+endless loop, the child keeps running.
 
 ### It is not a security boundary
 
@@ -100,7 +107,12 @@ particular:
 
 - Code can escape the `vm` context, for example through `console.log.constructor`. The tests do
   this on purpose, to check what the process denies.
-- Escaped code can use the **network on Node 24**. Node 26 denies it (`ERR_ACCESS_DENIED`).
+- Escaped code can **signal any process you own**, including the host. It can kill the host.
+- **On Node 24, escaped code can take over the host.** `SIGUSR1` opens the host's inspector, and
+  the child can connect to it and run code there, with everything the host can access. It can also
+  use the network in general. Node 26 denies the child network access (`ERR_ACCESS_DENIED`),
+  which blocks both, but the host's inspector still opens.
+- Escaped code can crash the host by writing raw data to the IPC channel, which Node parses.
 - Code can call any tool with any arguments, so a tool is as dangerous as what it lets the model
   do. Tools run in the parent, with its full access.
 
@@ -113,17 +125,21 @@ Each of these exists because a local model got it wrong. Keep them, or re-test w
 - **A block is finished when the event loop is empty**, as in Node itself. Models often end with
   an un-awaited `main();`. The runner unrefs the IPC channel, so that only pending tool calls keep
   the process alive, and reports on `beforeExit`.
-- **Code cannot redefine its tools or `finalAnswer`.** They are declared as `const` in the scope of
-  the code. Otherwise, models write their own version of a tool and answer from invented data.
-- **An answer from code that failed does not count**, and neither does an empty answer or `NaN`. They
-  would hide a mistake the model could have fixed, such as a forgotten `await`. JSON would also turn
-  `NaN` into `null`.
+- **Top-level code cannot redefine its tools or `finalAnswer`.** They are declared as `const` in the
+  scope of the code. Otherwise, models write their own version of a tool and answer from invented
+  data. Code inside a function, such as `main()`, can still do it.
+- **An answer from code that failed does not count**, and neither does one that JSON would drop or
+  change, such as a missing value, `NaN`, a `Set`, or the promise of a call that was not awaited.
+  Models return all of these, and would not learn that the answer was lost.
+- **Output is cut to 2,000 characters, and so is an error.** With Ollama's default context of 4,096
+  tokens, longer output pushes the task out, and the model answers without knowing it. Code that
+  prints more than 100,000 characters fails, so that a runaway loop still shows what it printed.
 - **Every observation says the task is still open.** Otherwise, small models print the right answer
   and then read the observation as the user disagreeing. It tells them to answer only from the output,
   because after an error they tend to guess.
 - **Tools have their own prompt section**, which says they are real and shows how to call each one.
   Otherwise, models write a mock with invented data. The guard against redefining only catches the
-  same name, so the prompt still matters.
+  same name at the top level, so the prompt still matters.
 
 ## Design decisions
 
@@ -146,7 +162,8 @@ Each of these exists because a local model got it wrong. Keep them, or re-test w
   to start answering, which is five minutes in Node.
 - Tool arguments are not validated against `parameters`.
 - Conversations are never shortened, so a long run can outgrow the model's context.
-- A run cannot be cancelled.
+- A run cannot be cancelled, and a timeout does not stop tools that are already running.
+- Only the first 2,000 characters of output and of an error reach the model.
 - Thinking output and token counts from Ollama are dropped.
 
 ## Adding things

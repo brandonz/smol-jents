@@ -95,11 +95,11 @@ const { output } = await agent.run('What is the sum of the first 20 prime number
 ```
 
 > [!WARNING]
-> Generated code runs in a child process that cannot read or write files, start processes,
-> or see your environment variables. That limits accidents, but it is **not a security
-> boundary**. On Node 24, code that breaks out of its context can still use the network.
-> Your tools run in your own process with full access. See
-> [Code execution](docs/architecture.md#code-execution).
+> Generated code runs in a child process with limited permissions and none of your
+> environment variables. That limits accidents, but it is **not a security boundary**. Code
+> that breaks out of its context can interfere with your process, and on Node 24 it can use
+> the network and take your process over. Your tools run in your own process with full
+> access. See [Code execution](docs/architecture.md#code-execution).
 
 ### Agent options
 
@@ -109,7 +109,7 @@ const { output } = await agent.run('What is the sum of the first 20 prime number
 | `instructions` | all | `''` | Added to the system prompt. |
 | `maxSteps` | all | `10` | How many model calls a run may make. |
 | `tools` | `ToolAgent`, `CodeAgent` | required for `ToolAgent` | Tools the agent may use. |
-| `timeoutMs` | `CodeAgent` | `30000` | Limit for each code execution, including its tool calls. |
+| `timeoutMs` | `CodeAgent` | `30000` | Limit for each code execution, including its tool calls. A tool that is already running is not stopped. |
 
 ### Errors
 
@@ -134,6 +134,7 @@ The message and tool formats are described in
 ## Choosing a local model
 
 Results from the demo and from ten known-answer tasks, run once each with Ollama at temperature 0.
+The tasks are not part of the repository yet.
 The `CodeAgent` prompt was adjusted while looking at these same tasks, so expect worse results on
 others. Treat this as a starting point, not a benchmark.
 
